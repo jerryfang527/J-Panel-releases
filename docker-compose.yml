@@ -1,0 +1,43 @@
+# J-Panel 部署编排（本地构建镜像，不依赖任何外部镜像仓库）
+#
+# 数据目录：宿主机 /opt/jpanel/data/{conf,database,uploads,runtime}
+# 容器内工作目录 /app，程序按相对路径读写（与 service/lib/datadir 一致）：
+#   /app/conf      配置 conf.ini（首次启动自动生成）
+#   /app/database  SQLite database.db + backups/ 启动前时间戳备份
+#   /app/uploads   上传文件（base.source_path）
+#   /app/runtime   运行缓存与日志（base.source_temp_path -> runtime/temp）
+#
+# 本文件不包含任何密钥/口令，全部配置由 conf/conf.ini 与面板内初始化流程生成。
+
+services:
+# 默认使用 GHCR 已发布镜像，远程升级：docker compose pull && docker compose up -d
+# 如需本地源码构建：取消注释下面的 build 块并将 image 改为 jpanel:local
+  jpanel:
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    image: ghcr.io/jerryfang527/j-panel:latest
+    container_name: jpanel
+    restart: unless-stopped
+    environment:
+      # 仅影响日志/调度时区显示；如需国内时间
+      TZ: Asia/Shanghai
+      # 允许抓取自建 RFC1918 内网服务图标/标题（仍始终拦截 loopback、169.254.0.0/16 云元数据、0.0.0.0 等）
+      ALLOW_LAN_FETCH: "true"
+      # 可选代理配置（如需抓取外网站点图标/标题，请取消注释并替换为你的代理地址）
+      # HTTP_PROXY: "http://127.0.0.1:7890"
+      # HTTPS_PROXY: "http://127.0.0.1:7890"
+      # NO_PROXY: "localhost,127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16,10.0.0.0/8,.local,.cn"
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./data/conf:/app/conf
+      - ./data/database:/app/database
+      - ./data/uploads:/app/uploads
+      - ./data/runtime:/app/runtime
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3002/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
